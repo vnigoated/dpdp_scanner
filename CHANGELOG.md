@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `scan` and the report disagreed on how many tables hold personal data (for the demo
+  shop, "13 personal-data columns in 7 tables" against 6 in the report). The scan summary
+  counted every table in the map, including tables such as `order_items` that hold no personal
+  data and are listed only because their rows belong to the user. It now counts the same
+  tables as the report.
+
 ## v0.1.1 (2026-12-03)
 
 - Fix: on Postgres, scanning as a read-only user (as recommended) found no primary or

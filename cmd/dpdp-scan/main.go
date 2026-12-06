@@ -163,7 +163,7 @@ func cmdScan(ctx context.Context, args []string) error {
 	fmt.Printf("User table: %s (key %s)\n\n", m.Subject.Table, m.Subject.Key)
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "TABLE\tLINK\tCOLUMN\tCATEGORY\tFOUND BY\tMATCH")
-	personal := 0
+	personal, personalTables := 0, 0
 	for _, name := range m.TableNames() {
 		t := m.Tables[name]
 		link := m.Describe(name)
@@ -173,6 +173,8 @@ func cmdScan(ctx context.Context, args []string) error {
 		cols := t.ColumnNames()
 		if len(cols) == 0 {
 			fmt.Fprintf(w, "%s\t%s\t-\t-\t-\t-\n", name, link)
+		} else {
+			personalTables++
 		}
 		for i, cn := range cols {
 			col := t.Columns[cn]
@@ -193,7 +195,7 @@ func cmdScan(ctx context.Context, args []string) error {
 		}
 	}
 	w.Flush()
-	fmt.Printf("\n%d personal-data columns in %d tables. Data map written to %s\n", personal, len(m.Tables), *out)
+	fmt.Printf("\n%d personal-data columns in %d tables. Data map written to %s\n", personal, personalTables, *out)
 	printProblems(m.Validate())
 	fmt.Println("\nNext: review the map, then run: dpdp-scan report --map", *out)
 	return nil
