@@ -99,6 +99,12 @@ var Labels = map[string]string{
 	string(detect.DOB):      "Dates of birth",
 	string(detect.Gender):   "Gender",
 	string(detect.FreeText): "Personal data inside free text",
+
+	string(detect.GSTIN):          "GSTIN",
+	string(detect.BankAccount):    "Bank account numbers",
+	string(detect.Passport):       "Passport numbers",
+	string(detect.VoterID):        "Voter ID (EPIC) numbers",
+	string(detect.DrivingLicence): "Driving licence numbers",
 }
 
 func label(c string) string {
@@ -108,11 +114,17 @@ func label(c string) string {
 	return c
 }
 
+// highRisk are government and payment IDs. A GSTIN is not listed: it is published in
+// the GST register.
 var highRisk = map[string]bool{
-	string(detect.Aadhaar): true,
-	string(detect.PAN):     true,
-	string(detect.Card):    true,
-	string(detect.UPI):     true,
+	string(detect.Aadhaar):        true,
+	string(detect.PAN):            true,
+	string(detect.Card):           true,
+	string(detect.UPI):            true,
+	string(detect.BankAccount):    true,
+	string(detect.Passport):       true,
+	string(detect.VoterID):        true,
+	string(detect.DrivingLicence): true,
 }
 
 var softDeleteName = regexp.MustCompile(`^(deleted_at|deleted_on|deleted|is_deleted|is_active|archived_at|is_archived|removed_at|disabled_at)$`)

@@ -33,6 +33,24 @@ func TestLuhn(t *testing.T) {
 
 func aadhaar(base11 string) string { return base11 + string(VerhoeffDigit(base11)) }
 
+func gstin(body14 string) string { return body14 + string(GSTINCheckChar(body14)) }
+
+// The expected check characters were computed with an independent implementation of
+// the GSTN mod-36 algorithm. Both GSTINs are made up.
+func TestGSTINCheckChar(t *testing.T) {
+	for body, want := range map[string]byte{"27NPPTW5056L5Z": '9', "27LWRBE5268M3Z": '8'} {
+		if got := GSTINCheckChar(body); got != want {
+			t.Errorf("GSTINCheckChar(%s) = %c, want %c", body, got, want)
+		}
+		if !GSTINValid(body + string(want)) {
+			t.Errorf("%s%c should be valid", body, want)
+		}
+	}
+	if GSTINValid("27NPPTW5056L5Z8") {
+		t.Error("27NPPTW5056L5Z8 has a wrong check character and must be invalid")
+	}
+}
+
 func TestMatchValue(t *testing.T) {
 	validAadhaar := aadhaar("23456789012")
 	cases := []struct {
@@ -51,12 +69,17 @@ func TestMatchValue(t *testing.T) {
 		{"4111 1111 1111 1111", Card},
 		{"192.168.1.20", IP},
 		{"2001:db8::1", IP},
+		{"27NPPTW5056L5Z9", GSTIN},
+		{"27npptw5056l5z9", GSTIN},
 		// Must not match:
-		{"1234567890", ""},  // starts with 1: not an Indian mobile
-		{"ABCDE1234F", ""},  // 4th letter D is not a valid PAN holder type
-		{"hello world", ""}, // plain text
-		{"12.5", ""},        // price
-		{"2026-12-01", ""},  // date
+		{"27NPPTW5056L5Z8", ""},       // GSTIN with a wrong check character
+		{gstin("45NPPTW5056L5Z"), ""}, // 45 is not a GST state code
+		{gstin("27NPPDW5056L5Z"), ""}, // D is not a valid PAN holder type
+		{"1234567890", ""},            // starts with 1: not an Indian mobile
+		{"ABCDE1234F", ""},            // 4th letter D is not a valid PAN holder type
+		{"hello world", ""},           // plain text
+		{"12.5", ""},                  // price
+		{"2026-12-01", ""},            // date
 		{"not-an-email@", ""},
 	}
 	for _, c := range cases {
@@ -102,6 +125,27 @@ func TestFromColumnName(t *testing.T) {
 		{"payments", "vpa", UPI},
 		{"products", "product_name", ""},
 		{"orders", "total", ""},
+		{"users", "gstin", GSTIN},
+		{"invoices", "buyer_gstin", GSTIN},
+		{"users", "gst_number", GSTIN},
+		{"users", "bank_account_number", BankAccount},
+		{"payouts", "beneficiary_account_no", BankAccount},
+		{"bank_details", "account_number", BankAccount}, // the table says bank
+		{"user_bank_accounts", "account_no", BankAccount},
+		{"ledger_entries", "account_number", ""}, // a ledger account, not a bank account
+		{"accounts", "account_no", ""},
+		{"bank_details", "ifsc", ""}, // identifies a bank branch, not a person
+		{"users", "passport_no", Passport},
+		{"users", "passportNumber", Passport},
+		{"users", "passport_expiry", ""},
+		{"users", "voter_id", VoterID},
+		{"users", "voterId", VoterID},
+		{"users", "epic_no", VoterID},
+		{"stories", "epic", ""}, // a project-tracker epic
+		{"drivers", "dl_number", DrivingLicence},
+		{"users", "driving_licence_no", DrivingLicence},
+		{"users", "drivingLicenseNumber", DrivingLicence},
+		{"shops", "license_number", ""}, // a trade or drug licence, not a person's
 	}
 	for _, c := range cases {
 		got, ok := FromColumnName(c.table, c.col)
@@ -145,6 +189,14 @@ func TestClassifyColumn(t *testing.T) {
 	f, ok = ClassifyColumn("support_tickets", "message", msgs)
 	if !ok || f.Category != FreeText || !slices.Contains(f.Contains, Phone) {
 		t.Fatalf("free text: got %+v ok=%v", f, ok)
+	}
+
+	// A bank account number can look like a mobile number; for these IDs the column
+	// name decides.
+	accounts := []string{"9876500001", "9876500002", "9876500003"}
+	f, ok = ClassifyColumn("bank_details", "account_number", accounts)
+	if !ok || f.Category != BankAccount || f.Source != "name" {
+		t.Fatalf("bank account with phone-shaped values: got %+v ok=%v", f, ok)
 	}
 
 	// Product descriptions with no personal data are not flagged.

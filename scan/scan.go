@@ -63,8 +63,16 @@ func Run(ctx context.Context, c *db.Conn, opt Options) (*Result, error) {
 		}
 		for _, col := range t.Columns {
 			res.ColumnsSeen++
-			if keyCols[col.Name] || isIDName(col.Name) {
+			if keyCols[col.Name] {
 				continue
+			}
+			// A column named like a key (plan_id) is a key, unless it holds text and its
+			// name says personal data (email_id, upi_id, voter_id): then it is checked below.
+			idLike := isIDName(col.Name)
+			if idLike {
+				if _, hinted := detect.FromColumnName(t.Name, col.Name); !hinted || !db.IsTextType(col.Type) {
+					continue
+				}
 			}
 			var samples []string
 			if db.IsTextType(col.Type) || db.IsBigNumberType(col.Type) {
@@ -77,6 +85,11 @@ func Run(ctx context.Context, c *db.Conn, opt Options) (*Result, error) {
 			f, ok := detect.ClassifyColumn(t.Name, col.Name, samples)
 			samples = nil // values are not kept
 			if !ok {
+				continue
+			}
+			// For a key-like name, the name alone is not enough (email_template_id,
+			// upi_transaction_id): the values must match, unless the ID has no value format.
+			if idLike && f.Source != "values" && f.Source != "values+name" && !detect.NameOnly(f.Category) {
 				continue
 			}
 			if found[t.Name] == nil {

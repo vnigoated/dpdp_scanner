@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- New: GSTINs are found by value, with the GSTIN check character (state code, the holder's
+  PAN and entity code are checked too). Bank account, passport, voter ID (EPIC) and driving
+  licence numbers are found by column name; a plain `account_number` counts only in a table
+  named for banks (`bank_details`). For these four the column name decides even when the
+  values look like phone or Aadhaar numbers. They are listed with the government and payment
+  IDs in the report; a GSTIN is labelled but not listed, as it is public in the GST register.
+- Fix: text columns named like keys were skipped, so `email_id`, `upi_id` and `voter_id`
+  columns were never checked. They now count when their values match (or, for `voter_id`, by
+  name). Other `*_id` columns are still treated as keys, so `email_template_id` and
+  `upi_transaction_id` are not reported.
+
 ## v0.1.1 (2026-12-03)
 
 - Fix: on Postgres, scanning as a read-only user (as recommended) found no primary or

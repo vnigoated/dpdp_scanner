@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/vnigoated/dpdp_scanner/datamap"
 	"github.com/vnigoated/dpdp_scanner/db"
 	"github.com/vnigoated/dpdp_scanner/demo"
 	"github.com/vnigoated/dpdp_scanner/scan"
@@ -118,6 +119,35 @@ func TestReportHTMLHasNoPersonalData(t *testing.T) {
 	}
 	if strings.Contains(html, "<script") {
 		t.Error("report should not contain scripts")
+	}
+}
+
+// Bank account, passport, voter ID and driving licence numbers are government or
+// payment IDs and are listed as high risk. A GSTIN is in the public GST register, so
+// it is labelled but not listed.
+func TestIndianIDCategories(t *testing.T) {
+	m := &datamap.Map{
+		Subject: datamap.Subject{Table: "users", Key: "id"},
+		Tables: map[string]*datamap.Table{"users": {
+			Link: &datamap.Link{Column: "id"},
+			Columns: map[string]*datamap.Column{
+				"bank_account_number": {Category: "bank_account"},
+				"dl_number":           {Category: "driving_licence"},
+				"gstin":               {Category: "gstin"},
+				"passport_no":         {Category: "passport"},
+				"voter_id":            {Category: "voter_id"},
+			},
+		}},
+	}
+	r := Build(m, nil, nil)
+	for _, c := range r.Categories {
+		if c.Label == c.Category {
+			t.Errorf("category %s has no plain-language label", c.Category)
+		}
+	}
+	want := "users.bank_account_number,users.dl_number,users.passport_no,users.voter_id"
+	if got := cols(r.HighRisk); got != want {
+		t.Errorf("high risk = %s, want %s", got, want)
 	}
 }
 

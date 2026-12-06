@@ -102,9 +102,15 @@ values. The skill is in [`plugins/vilopa-dpdp`](plugins/vilopa-dpdp).
 | Aadhaar-like numbers | 12 digits **plus Verhoeff checksum** (cuts false positives) |
 | UPI IDs | `name@handle` (no dot after `@`, unlike email) |
 | Card numbers | 13–19 digits **plus Luhn checksum** |
+| GSTIN | state code + the holder's PAN + entity code, **plus the GSTIN check character** |
+| Bank account, passport, voter ID (EPIC) and driving licence numbers | column names (`bank_account_number`, `account_number` in a bank table, `passport_no`, `voter_id`, `epic_no`, `dl_number`, …) |
 | IP addresses | IPv4 / IPv6 |
 | Names, addresses, pincodes, dates of birth, gender | column names |
 | Personal data inside free text | phone, email, PAN or Aadhaar inside messages and notes |
+
+Columns named like keys (`*_id`) are skipped, except text columns whose name says
+personal data, such as `email_id`, `upi_id` or `voter_id`. Those count when their
+values match (`voter_id` has no value format, so its name is enough).
 
 It also finds the **user table** and how every other table links to it: foreign
 keys, `user_id`-style columns (marked `guessed` for you to confirm), and chains such

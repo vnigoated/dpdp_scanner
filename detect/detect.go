@@ -29,7 +29,20 @@ const (
 	DOB      Category = "date_of_birth"
 	Gender   Category = "gender"
 	FreeText Category = "free_text" // a text column with personal data inside it
+
+	GSTIN          Category = "gstin"
+	BankAccount    Category = "bank_account"
+	Passport       Category = "passport"
+	VoterID        Category = "voter_id" // EPIC number
+	DrivingLicence Category = "driving_licence"
 )
+
+// nameOnly are IDs found only by column name: their values have no reliable format
+// and can look like phone, Aadhaar or card numbers, so the name decides.
+var nameOnly = map[Category]bool{BankAccount: true, Passport: true, VoterID: true, DrivingLicence: true}
+
+// NameOnly reports whether a category is found by column name alone.
+func NameOnly(c Category) bool { return nameOnly[c] }
 
 var (
 	reEmail   = regexp.MustCompile(`^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$`)
@@ -38,6 +51,8 @@ var (
 	rePAN     = regexp.MustCompile(`^[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z]$`)
 	reAadhaar = regexp.MustCompile(`^[2-9]\d{11}$`)
 	reCard    = regexp.MustCompile(`^[2-6]\d{12,18}$`)
+	// GSTIN: state code (01-38, 97, 99), the holder's PAN, an entity code, Z, a check character.
+	reGSTIN = regexp.MustCompile(`^(0[1-9]|[12]\d|3[0-8]|97|99)[A-Z]{3}[PCHFATBLJG][A-Z]\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$`)
 
 	// Unanchored versions for finding personal data inside free text.
 	reEmailIn   = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}`)
@@ -88,6 +103,9 @@ func MatchValue(v string) []Category {
 	}
 	if rePAN.MatchString(strings.ToUpper(v)) {
 		out = append(out, PAN)
+	}
+	if up := strings.ToUpper(v); reGSTIN.MatchString(up) && GSTINValid(up) {
+		out = append(out, GSTIN)
 	}
 	if ip := net.ParseIP(v); ip != nil && (strings.Count(v, ".") == 3 || strings.Contains(v, ":")) {
 		out = append(out, IP)
@@ -166,6 +184,11 @@ var nameHints = []nameHint{
 	{Aadhaar, regexp.MustCompile(`^(aadhaa?r|aadhaa?r_.+|uidai.*)$`)},
 	{UPI, regexp.MustCompile(`^(upi|upi_.+|.+_upi|vpa|.+_vpa)$`)},
 	{Card, regexp.MustCompile(`^(card_number|card_no|cc_number|credit_card.*)$`)},
+	{GSTIN, regexp.MustCompile(`^(gstin|gstin_no|gstin_number|gst_in|gst_no|gst_number|.+_gstin)$`)},
+	{BankAccount, regexp.MustCompile(`^(bank|beneficiary|payee)_(account|acct|acc|ac)(_no|_num|_number)?$`)},
+	{Passport, regexp.MustCompile(`^passport(_no|_num|_number)?$`)},
+	{VoterID, regexp.MustCompile(`^(voter_?id(_no|_number)?|voter_card(_no|_number)?|epic_(no|number))$`)},
+	{DrivingLicence, regexp.MustCompile(`^((driving|drivers?)_licen[cs]e(_no|_num|_number)?|dl_(no|num|number))$`)},
 	{DOB, regexp.MustCompile(`^(dob|d_o_b|date_of_birth|birth_date|birthdate|birthday)$`)},
 	{Gender, regexp.MustCompile(`^(gender|sex)$`)},
 	{Pincode, regexp.MustCompile(`^(pin|pincode|pin_code|zip|zipcode|zip_code|postal_code|postcode)$`)},
@@ -178,12 +201,23 @@ var notAddress = regexp.MustCompile(`(mac|wallet|contract|server|web|url|ip)_add
 // personTables are table names where a plain "name" column is a person's name.
 var personTables = regexp.MustCompile(`^(users?|customers?|accounts?|members?|students?|patients?|employees?|contacts?|people|persons?|profiles?|user_profiles?|leads?|subscribers?|guardians?|nominees?)$`)
 
+// bankTables are table names where a plain account number is a bank account number.
+var bankTables = regexp.MustCompile(`(^|_)banks?(_|$)`)
+
+var accountNumber = regexp.MustCompile(`^(account|acct|acc|ac)_(no|num|number)$`)
+
 // FromColumnName guesses a category from a column name (and its table name).
 func FromColumnName(table, column string) (Category, bool) {
 	n := NormalizeName(column)
 	if n == "name" {
 		if personTables.MatchString(NormalizeName(table)) {
 			return Name, true
+		}
+		return "", false
+	}
+	if accountNumber.MatchString(n) {
+		if bankTables.MatchString(NormalizeName(table)) {
+			return BankAccount, true
 		}
 		return "", false
 	}
@@ -242,6 +276,9 @@ func ClassifyColumn(table, column string, samples []string) (ColumnFinding, bool
 	}
 
 	hint, hasHint := FromColumnName(table, column)
+	if hasHint && nameOnly[hint] {
+		return ColumnFinding{Category: hint, Source: "name", Sampled: n}, true
+	}
 
 	// Best whole-value match.
 	var best Category

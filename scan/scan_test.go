@@ -225,3 +225,64 @@ func TestNameInSubjectTable(t *testing.T) {
 		t.Error("plans.name is not a person's name")
 	}
 }
+
+// Indian ID columns are found by name, including text columns named like keys
+// (voter_id, upi_id, email_id). A key-like name counts only when the values confirm
+// it, or for IDs found by name alone (voter_id), so email_template_id and
+// upi_transaction_id stay keys, as do integer *_id columns. All values are made up.
+func TestIndianIDColumns(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Open("sqlite://"+filepath.ToSlash(filepath.Join(t.TempDir(), "ids.db")), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	for _, q := range []string{
+		`CREATE TABLE users (id INTEGER PRIMARY KEY, email_id TEXT, upi_id TEXT, voter_id TEXT,
+			passport_no TEXT, dl_number TEXT, gstin TEXT, plan_id INTEGER, referrer_id TEXT,
+			email_template_id TEXT, upi_transaction_id TEXT)`,
+		`INSERT INTO users (email_id, upi_id, voter_id, passport_no, dl_number, gstin, plan_id, referrer_id,
+			email_template_id, upi_transaction_id)
+			VALUES ('asha@example.in', 'asha@okaxis', 'voter-test-1', 'passport-test-1', 'dl-test-1',
+			'27NPPTW5056L5Z9', 1, 'ref-test-1', 'tmpl-welcome-v2', '000000000042')`,
+		`CREATE TABLE bank_details (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id),
+			account_number TEXT, ifsc TEXT, account_holder_name TEXT)`,
+		`INSERT INTO bank_details (user_id, account_number, ifsc, account_holder_name)
+			VALUES (1, '000000000001', 'TEST0000001', 'Asha Rao')`,
+	} {
+		if _, err := conn.DB.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Run(ctx, conn, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"users.email_id":                   "email",
+		"users.upi_id":                     "upi_id",
+		"users.voter_id":                   "voter_id",
+		"users.passport_no":                "passport",
+		"users.dl_number":                  "driving_licence",
+		"users.gstin":                      "gstin",
+		"bank_details.account_number":      "bank_account",
+		"bank_details.account_holder_name": "name",
+	}
+	got := map[string]string{}
+	for tn, tb := range res.Map.Tables {
+		for cn, c := range tb.Columns {
+			got[tn+"."+cn] = c.Category
+		}
+	}
+	for k, cat := range want {
+		if got[k] != cat {
+			t.Errorf("%s: category %q, want %q", k, got[k], cat)
+		}
+	}
+	for _, k := range []string{"users.plan_id", "users.referrer_id", "users.email_template_id",
+		"users.upi_transaction_id", "bank_details.ifsc"} {
+		if c, ok := got[k]; ok {
+			t.Errorf("%s reported as %q, want not personal data", k, c)
+		}
+	}
+}

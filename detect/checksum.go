@@ -1,5 +1,7 @@
 package detect
 
+import "strings"
+
 // Verhoeff tables, used by Aadhaar numbers for their last (check) digit.
 var (
 	verhoeffD = [10][10]int{
@@ -86,4 +88,36 @@ func LuhnDigit(digits string) byte {
 		}
 	}
 	return '0'
+}
+
+const gstinChars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+// GSTINCheckChar returns the check (15th) character for the first 14 characters of a
+// GSTIN, by the GSTN mod-36 algorithm: each character's index in 0-9A-Z is weighted 1
+// and 2 alternately from the left, each product p adds p/36 + p%36, and the check
+// character is (36 - sum%36) % 36. It returns 0 if body is not 14 characters of 0-9
+// or uppercase A-Z.
+func GSTINCheckChar(body string) byte {
+	if len(body) != 14 {
+		return 0
+	}
+	sum := 0
+	for i := 0; i < len(body); i++ {
+		v := strings.IndexByte(gstinChars, body[i])
+		if v < 0 {
+			return 0
+		}
+		p := v * (1 + i%2)
+		sum += p/36 + p%36
+	}
+	return gstinChars[(36-sum%36)%36]
+}
+
+// GSTINValid reports whether a 15-character GSTIN ends in the correct check character.
+func GSTINValid(s string) bool {
+	if len(s) != 15 {
+		return false
+	}
+	c := GSTINCheckChar(s[:14])
+	return c != 0 && c == s[14]
 }
